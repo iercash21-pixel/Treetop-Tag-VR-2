@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Treetop Tag VR</title>
+<style>
+:root{--panel:rgba(16,22,18,.72);--text:#f3f7ee;--moss:#9be564;--lava:#ff5a2a;color-scheme:dark}
+html,body{margin:0;height:100%;background:#10161a;overflow:hidden;color:var(--text);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif}
+canvas{display:block;width:100%;height:100%}
+.hud{position:fixed;left:12px;top:calc(12px + env(safe-area-inset-top,0px));background:var(--panel);padding:10px 14px;border-radius:14px;font-size:14px;line-height:1.55;pointer-events:none}
+.hud b{color:var(--moss)} .hud .it{color:var(--lava)}
+#toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);background:var(--panel);padding:8px 18px;border-radius:99px;font-size:16px;opacity:0;transition:opacity .25s;pointer-events:none}
+#tint{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 140px 30px rgba(255,90,42,.55);opacity:0;transition:opacity .3s}
+body.it #tint{opacity:1}
+#ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,16,12,.82)}
+.card{max-width:560px;width:calc(100% - 40px);max-height:92%;overflow:auto;padding:24px 28px;background:var(--panel);border-radius:20px;border:2px solid var(--moss)}
+h1{margin:0 0 6px;font-size:32px} p,li{line-height:1.55} ul{padding-left:20px;margin:8px 0}
+button{font:inherit;font-weight:700;font-size:18px;padding:10px 22px;margin:8px 8px 0 0;border:0;border-radius:12px;background:var(--moss);color:#12200c;cursor:pointer}
+button:disabled{background:#4a5a45;color:#aab8a5;cursor:default}
+kbd{background:#2b3a2a;border-radius:5px;padding:1px 6px;font-size:.92em}
+small{opacity:.7}
+</style></head>
+<body>
+<canvas id="c"></canvas><div id="tint"></div><div class="hud" id="hud"></div><div id="toast"></div>
+<div id="ov"><div class="card">
+<h1>Treetop Tag VR</h1>
+<p>Arm-swing tag. Every player is a big-headed, no-legs, long-armed visor character.</p>
+<ul>
+<li><b>VR:</b> swing your arms and push off the ground, walls and trees. Right stick turns. Right A respawns, right B changes gravity, left X changes arm power, left Y builds a block. Your left wrist shows tag status.</li>
+<li><b>Desktop test:</b> mouse looks, <kbd>Q</kbd>/<kbd>E</kbd> or left/right click swings arms, <kbd>G</kbd> gravity, <kbd>F</kbd> power, <kbd>M</kbd> assist (WASD + Space), <kbd>B</kbd> block, <kbd>X</kbd> clear, <kbd>T</kbd> bots, <kbd>R</kbd> respawn.</li>
+</ul>
+<button id="vr" disabled>Checking for VR...</button><button id="pc">Play on desktop</button>
+<p id="note" style="color:#ffb703"></p>
+<p><small>Unofficial fan project. VR needs HTTPS and a WebXR browser such as the Quest Browser.</small></p>
+</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const V=THREE.Vector3,UP=new V(0,1,0),cv=document.getElementById('c');
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+R.xr.enabled=true;R.xr.setReferenceSpaceType('local-floor');
+const S=new THREE.Scene();S.background=new THREE.Color(0x8fd3ff);S.fog=new THREE.Fog(0x8fd3ff,25,110);
+const cam=new THREE.PerspectiveCamera(78,1,.05,200),rig=new THREE.Group();cam.rotation.order='YXZ';rig.add(cam);S.add(rig);
+S.add(new THREE.HemisphereLight(0xdff1ff,0x4a5a3a,1));
+const sun=new THREE.DirectionalLight(0xffffff,.8);sun.position.set(30,50,20);S.add(sun);
+function resize(){if(R.xr.isPresenting)return;R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+
+/* ---------- world ---------- */
+const boxes=[],placed=[];
+function box(x,y,z,w,h,d,c,list){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(x,y,z);S.add(m);
+ const b={x0:x-w/2,x1:x+w/2,y0:y-h/2,y1:y+h/2,z0:z-d/2,z1:z+d/2,m};boxes.push(b);if(list)list.push(b);return b}
+box(0,-2.5,0,200,5,200,0x4f8f4a);
+const grid=new THREE.GridHelper(80,40,0x2f6b34,0x3d7a42);grid.position.y=.02;S.add(grid);
+[[0,6,-41,84,12,2],[0,6,41,84,12,2],[-41,6,0,2,12,84],[41,6,0,2,12,84]].forEach(a=>box(...a,0x7a8a78));
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+for(let i=0;i<30;i++){const x=(rnd()-.5)*72,z=(rnd()-.5)*72;if(Math.hypot(x,z)<8)continue;
+ const h=5+rnd()*6;box(x,h/2,z,.9,h,.9,0x6b4a2b);box(x,h+.5,z,4+rnd()*2,1,4+rnd()*2,0x2e8b3d)}
+box(18,7,-18,3,14,3,0x8a8f99);
+[[20.4,3,-18],[18,6,-20.4],[15.6,9,-18],[18,12,-15.6]].forEach(a=>box(a[0],a[1],a[2],2,.4,2,0xc9ced6));
+box(18,14.2,-18,5,.4,5,0xe4572e);
+for(let i=0;i<8;i++)box(-14+i*2.2,(i+1)*.45,-10,2,(i+1)*.9,3,0xb08968);
+for(let i=0;i<7;i++)box(-24+i*4,3+i*1.5,14+Math.sin(i)*5,3,.4,3,0xffb703);
+box(0,5,24,16,10,1.5,0x6c757d);
+
+/* ---------- the character (from the drawing) ---------- */
+const dark=new THREE.MeshLambertMaterial({color:0x1d2630}),white=new THREE.MeshBasicMaterial({color:0xffffff});
+function limb(parent,mat){const m=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,1,6),mat);parent.add(m);return m}
+function setLimb(m,a,b){const d=b.clone().sub(a),l=d.length()||.001;m.position.copy(a).addScaledVector(d,.5);m.scale.set(1,l,1);m.quaternion.setFromUnitVectors(UP,d.normalize())}
+function mitt(parent,mat){const m=new THREE.Mesh(new THREE.BoxGeometry(.2,.07,.26),mat);parent.add(m);return m}
+function mkChar(mat){const g=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.SphereGeometry(.37,16,12),mat);body.scale.set(1,1.25,.9);g.add(body);          // pear body
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.42,20,16),mat);head.scale.set(1.08,.95,1);head.position.y=.66;g.add(head); // big round head
+ const sh=new THREE.Shape();sh.moveTo(-.26,.2);sh.lineTo(.26,.2);sh.lineTo(.26,-.02);sh.lineTo(.1,-.26);sh.lineTo(-.1,-.26);sh.lineTo(-.26,-.02);sh.closePath();
+ const vis=new THREE.Mesh(new THREE.ExtrudeGeometry(sh,{depth:.04,bevelEnabled:false}),dark);vis.position.set(0,.66,.36);g.add(vis);   // funnel visor
+ const sm=new THREE.Mesh(new THREE.TorusGeometry(.07,.013,6,14,Math.PI),white);sm.rotation.z=Math.PI;sm.position.set(0,.64,.41);g.add(sm); // smile
+ [-.14,.14].forEach(x=>{const e=new THREE.Mesh(new THREE.SphereGeometry(.018,6,4),white);e.position.set(x,.7,.41);g.add(e)});
+ [[-.4,.82,.12],[-.43,.74,.1]].forEach(p=>{const e=new THREE.Mesh(new THREE.BoxGeometry(.07,.1,.08),dark);e.position.set(...p);g.add(e)}); // ear piece
+ return{g,arms:[limb(g,mat),limb(g,mat)],mitts:[mitt(g,mat),mitt(g,mat)]}}
+
+/* ---------- entities ---------- */
+const handMat=new THREE.MeshLambertMaterial({color:0x4cc9f0});
+const me={name:'You',p:new V(0,.5,6),v:new V(),it:false,imm:0,g:false};
+function mkBot(i){const col=new THREE.Color().setHSL(i/4+.05,.5,.78),mat=new THREE.MeshLambertMaterial({color:col}),c=mkChar(mat);S.add(c.g);
+ return{name:'Bot '+(i+1),p:new V(Math.cos(i*1.7)*20,1,Math.sin(i*1.7)*20),v:new V(),it:false,imm:0,jt:0,g:false,mat,col,c}}
+const bots=[0,1,2,3].map(mkBot);let botsOn=true,ents=[me,...bots];bots[0].it=true;
+
+function hit(p,r,b){const cx=Math.max(b.x0,Math.min(p.x,b.x1)),cy=Math.max(b.y0,Math.min(p.y,b.y1)),cz=Math.max(b.z0,Math.min(p.z,b.z1));
+ const dx=p.x-cx,dy=p.y-cy,dz=p.z-cz,d2=dx*dx+dy*dy+dz*dz;if(d2>=r*r)return null;const d=Math.sqrt(d2);
+ if(d<1e-5)return{x:0,y:1,z:0,pen:r+b.y1-p.y};return{x:dx/d,y:dy/d,z:dz/d,pen:r-d}}
+function solve(e,r){let g=false;for(const b of boxes){const h=hit(e.p,r,b);if(!h)continue;
+ e.p.x+=h.x*h.pen;e.p.y+=h.y*h.pen;e.p.z+=h.z*h.pen;
+ const vn=e.v.x*h.x+e.v.y*h.y+e.v.z*h.z;if(vn<0){e.v.x-=vn*h.x;e.v.y-=vn*h.y;e.v.z-=vn*h.z}if(h.y>.6)g=true}return g}
+
+/* ---------- settings + actions ---------- */
+const GR=[['Earth',9.8],['Moon',3.2],['Float',1],['Heavy',20]],PW=[1,1.6,2.4],ARM=1.7;
+let gi=0,pi=0,assist=false,yaw=0,pitch=0,vrYaw=0,started=false,locked=false,drag=false,safeT=0,tags=0;
+const keys={},toastEl=document.getElementById('toast');let tt;
+function toast(s){toastEl.textContent=s;toastEl.style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>toastEl.style.opacity=0,1800)}
+function respawn(){me.p.set(0,.5,6);me.v.set(0,0,0)}
+function cycleG(){gi=(gi+1)%GR.length;toast('Gravity: '+GR[gi][0])}
+function cycleP(){pi=(pi+1)%PW.length;toast('Arm power x'+PW[pi])}
+function clearBlocks(){while(placed.length){const o=placed.pop();S.remove(o.m);boxes.splice(boxes.indexOf(o),1)}toast('Blocks cleared')}
+function build(){if(placed.length>=40){const o=placed.shift();S.remove(o.m);boxes.splice(boxes.indexOf(o),1)}
+ const d=new V();cam.getWorldDirection(d);const p=new V(me.p.x,me.p.y+.5,me.p.z).addScaledVector(d,3.2);
+ box(Math.round(p.x),Math.max(.75,Math.round(p.y*2)/2),Math.round(p.z),1.5,1.5,1.5,new THREE.Color().setHSL(Math.random(),.6,.55).getHex(),placed)}
+function toggleBots(){botsOn=!botsOn;ents=botsOn?[me,...bots]:[me];bots.forEach(b=>{b.c.g.visible=botsOn;b.it=false});me.it=false;if(botsOn)bots[0].it=true;paint();toast(botsOn?'Bots on':'Free roam')}
+
+/* ---------- hands (VR controllers, or swing keys on desktop) ---------- */
+const SW=.2,RT=.22,cb=[null,null];
+const hands=[-1,1].map(s=>({s,t:9,ok:false,rest:new V(s*.32,-.3,-.55),p0:new V(s*.32,.25,-.95),p1:new V(s*.28,-1.35,.05),loc:new V(),prev:new V(),arm:limb(S,handMat),m:mitt(S,handMat)}));
+const ctrls=[0,1].map(i=>{const c=R.xr.getController(i);rig.add(c);
+ c.addEventListener('connected',e=>{c.userData.gp=e.data.gamepad;const i2=e.data.handedness==='left'?0:1;cb[i2]=c;if(i2===0)c.add(panel)});return c});
+function swing(i){const h=hands[i];if(!started||h.t<SW+.05)return;h.t=0;h.prev.copy(h.p0)}
+function stepHands(dt,head,vr){
+ for(let i=0;i<2;i++){const h=hands[i];let live=false;
+  if(vr){const c=cb[i];if(c){h.loc.copy(c.position).sub(cam.position).multiplyScalar(ARM);live=dt>1e-4}else h.loc.copy(h.rest)}
+  else{if(h.t<SW)h.loc.lerpVectors(h.p0,h.p1,h.t/SW);else if(h.t<SW+RT)h.loc.lerpVectors(h.p1,h.rest,(h.t-SW)/RT);else h.loc.copy(h.rest);live=h.t<SW&&dt>1e-4}
+  if(!h.ok){h.prev.copy(h.loc);h.ok=true}
+  const rot=v=>vr?v.clone().applyAxisAngle(UP,vrYaw):v.clone().applyQuaternion(cam.quaternion);
+  const wp=rot(h.loc).add(head);
+  if(live)for(const b of boxes){const k=hit(wp,.16,b);if(!k)continue;
+   const v=rot(h.loc.clone().sub(h.prev)).multiplyScalar(-PW[pi]/dt);if(v.length()>11.5)v.setLength(11.5);
+   me.v.copy(v);wp.x+=k.x*k.pen;wp.y+=k.y*k.pen;wp.z+=k.z*k.pen;break}
+  h.prev.copy(h.loc);if(!vr)h.t+=dt;
+  h.m.position.copy(wp);const sh=new V(h.s*.28,-.3,0).applyAxisAngle(UP,vr?vrYaw:yaw).add(head);setLimb(h.arm,sh,wp)}}
+function edge(c,i,f){const p=c.userData.gp&&c.userData.gp.buttons[i]&&c.userData.gp.buttons[i].pressed;if(p&&!c.userData['b'+i])f();c.userData['b'+i]=p}
+function vrInput(dt){const L=cb[0],Rr=cb[1];
+ if(Rr&&Rr.userData.gp){const a=Rr.userData.gp.axes[2]||0;if(Math.abs(a)>.2)vrYaw-=a*2*dt;edge(Rr,4,respawn);edge(Rr,5,cycleG)}
+ if(L&&L.userData.gp){edge(L,4,cycleP);edge(L,5,build)}}
+
+/* wrist status panel */
+const pc=document.createElement('canvas');pc.width=256;pc.height=128;const px=pc.getContext('2d'),ptex=new THREE.CanvasTexture(pc);
+const panel=new THREE.Mesh(new THREE.PlaneGeometry(.16,.08),new THREE.MeshBasicMaterial({map:ptex,transparent:true}));panel.position.set(0,.07,.08);panel.rotation.x=-1;
+function drawPanel(){px.clearRect(0,0,256,128);px.fillStyle='rgba(0,0,0,.65)';px.fillRect(0,0,256,128);px.fillStyle=me.it?'#ff6a3a':'#9be564';px.font='bold 34px sans-serif';
+ px.fillText(botsOn?(me.it?'LAVA!':'SAFE'):'FREE',12,44);px.fillStyle='#fff';px.font='22px sans-serif';px.fillText('safe '+safeT.toFixed(0)+'s  tags '+tags,12,80);px.fillText(GR[gi][0]+' x'+PW[pi],12,112);ptex.needsUpdate=true}
+
+/* ---------- tag ---------- */
+function paint(){document.body.classList.toggle('it',me.it);handMat.color.set(me.it?0xff5a2a:0x4cc9f0);
+ for(const b of bots){b.mat.color.set(b.it?0xff4a1f:b.col);b.mat.emissive.set(b.it?0x661800:0)}}
+function tagCheck(){for(const a of ents){if(!a.it)continue;for(const o of ents){if(o===a||o.imm>0)continue;
+ if(a.p.distanceTo(o.p)<1.25){a.it=false;a.imm=2.5;o.it=true;
+  if(a===me){tags++;toast('You tagged '+o.name+'!')}else if(o===me)toast(a.name+' got you. Go tag someone!');paint();return}}}}
+function botStep(b,dt){let dx=0,dz=0,sp=6,ty=0;
+ if(b.it){let bd=1e9,t=null;for(const o of ents){if(o===b||o.imm>0)continue;const d=b.p.distanceToSquared(o.p);if(d<bd){bd=d;t=o}}
+  if(t){dx=t.p.x-b.p.x;dz=t.p.z-b.p.z;ty=t.p.y-b.p.y;sp=5.4}}
+ else{const it=ents.find(o=>o.it);if(it){dx=b.p.x-it.p.x;dz=b.p.z-it.p.z;sp=Math.hypot(dx,dz)>14?2:6.4}}
+ const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
+ if(Math.abs(b.p.x)>33)dx-=Math.sign(b.p.x)*1.5;if(Math.abs(b.p.z)>33)dz-=Math.sign(b.p.z)*1.5;
+ const k=Math.min(1,dt*(b.g?4:1));b.v.x+=(dx*sp-b.v.x)*k;b.v.z+=(dz*sp-b.v.z)*k;
+ b.jt-=dt;if(b.g&&b.jt<=0&&(Math.hypot(b.v.x,b.v.z)<2.5||ty>1)){b.v.y=7.5;b.jt=.7}
+ b.v.y-=9.8*dt;b.p.addScaledVector(b.v,dt);b.g=solve(b,.45);
+ const g=b.c.g;g.position.copy(b.p);if(Math.hypot(b.v.x,b.v.z)>.5)g.rotation.y=Math.atan2(b.v.x,b.v.z);
+ const s=Math.sin(performance.now()/130+b.p.x)*.25;
+ [-1,1].forEach((sd,i)=>{const hp=new V(sd*.62,-.38+s*sd,.15+s*.5*sd);b.c.mitts[i].position.copy(hp);setLimb(b.c.arms[i],new V(sd*.3,.15,0),hp)})}
+
+/* ---------- player ---------- */
+function stepMe(dt){const e=me;e.v.y-=GR[gi][1]*dt;
+ if(assist){const f=(keys.KeyW?1:0)-(keys.KeyS?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0),sn=Math.sin(yaw),cs=Math.cos(yaw);
+  if((f||s)&&Math.hypot(e.v.x,e.v.z)<5){const a=e.g?20:6;e.v.x+=(-sn*f+cs*s)*a*dt;e.v.z+=(-cs*f-sn*s)*a*dt}
+  if(keys.Space&&e.g)e.v.y=6}
+ e.p.addScaledVector(e.v,dt);e.g=solve(e,.45);
+ const k=Math.exp(-(e.g?2.2:.05)*dt);e.v.x*=k;e.v.z*=k;if(e.p.y<-10)respawn()}
+
+/* ---------- input / session ---------- */
+const ov=document.getElementById('ov'),vrb=document.getElementById('vr');
+function start(){started=true;hands.forEach(h=>h.ok=false);ov.style.display='none'}
+document.getElementById('pc').onclick=()=>{start();try{cv.requestPointerLock()}catch(_){}};
+const note=document.getElementById('note');
+if(!window.isSecureContext){vrb.textContent='VR not detected';note.textContent='This page is not secure. Open it from an https:// link (or localhost), not as a file on your computer.'}
+else if(!navigator.xr){vrb.textContent='VR not detected';note.textContent='This browser has no WebXR. On Quest use the Quest Browser. On PC use Chrome or Edge with your headset app running.'}
+else navigator.xr.isSessionSupported('immersive-vr').then(ok=>{vrb.disabled=false;vrb.textContent=ok?'Enter VR':'Try VR anyway';
+ if(!ok)note.textContent='The browser sees no headset. Start Quest Link or SteamVR first, or open this page in the Quest Browser.'}).catch(e=>{vrb.disabled=false;vrb.textContent='Try VR anyway';note.textContent='VR check failed: '+e.message});
+vrb.onclick=async()=>{try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});
+ await R.xr.setSession(s);start();
+ s.addEventListener('end',()=>{rig.position.set(0,0,0);rig.rotation.set(0,0,0);started=false;ov.style.display='flex';resize()})}catch(e){vrb.textContent='VR failed to start';note.textContent=e.message}};
+document.addEventListener('pointerlockchange',()=>locked=document.pointerLockElement===cv);
+cv.addEventListener('mousedown',e=>{if(!locked){try{cv.requestPointerLock()}catch(_){}drag=true}else if(e.button===0)swing(0);else if(e.button===2)swing(1)});
+addEventListener('mouseup',()=>drag=false);cv.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('mousemove',e=>{if(!started||!(locked||drag))return;yaw-=e.movementX*.0025;pitch=Math.max(-1.55,Math.min(1.55,pitch-e.movementY*.0025))});
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')e.preventDefault();if(e.repeat||!started)return;
+ ({KeyQ:()=>swing(0),KeyE:()=>swing(1),KeyG:cycleG,KeyF:cycleP,KeyR:respawn,KeyX:clearBlocks,KeyB:build,KeyT:toggleBots,
+  KeyM:()=>{assist=!assist;toast('Walk assist '+(assist?'on':'off'))}})[e.code]?.()});
+addEventListener('keyup',e=>keys[e.code]=false);
+
+/* ---------- loop ---------- */
+const hud=document.getElementById('hud');let last=performance.now(),hudT=0;
+R.setAnimationLoop(now=>{const dt=Math.min((now-last)/1000,.033);last=now;const vr=R.xr.isPresenting;
+ if(started){
+  if(vr)vrInput(dt);
+  for(let i=0;i<2;i++)stepMe(dt/2);
+  const head=new V(me.p.x,me.p.y+.5,me.p.z);
+  if(vr){rig.rotation.y=vrYaw;rig.position.copy(head).sub(cam.position.clone().applyAxisAngle(UP,vrYaw))}
+  else{cam.position.copy(head);cam.rotation.set(pitch,yaw,0);cam.fov=78+Math.min(me.v.length(),14)*.7;cam.updateProjectionMatrix()}
+  stepHands(dt,head,vr);
+  if(botsOn){for(const b of bots)botStep(b,dt);tagCheck();for(const o of ents)o.imm=Math.max(0,o.imm-dt);if(!me.it)safeT+=dt}
+  hudT+=dt;if(hudT>.25){hudT=0;if(vr)drawPanel();
+   hud.innerHTML='<b>'+(botsOn?(me.it?'<span class="it">YOU ARE LAVA</span>':'SAFE'):'FREE ROAM')+'</b><br>Safe time: '+safeT.toFixed(0)+'s · Tags: '+tags+'<br>Speed: '+me.v.length().toFixed(1)+' m/s<br><small>'+GR[gi][0]+' gravity · power x'+PW[pi]+'</small>'}
+ }else if(!vr){cam.position.set(0,1.2,6);cam.rotation.set(0,Math.sin(now/4000)*.6,0)}
+ R.render(S,cam)});
+paint();
+</script>
+</body></html>
